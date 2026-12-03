@@ -82,11 +82,29 @@
             <div class="result-divider"></div><p class="result-foot">Predicted risk, not a credit approval or decline. An authorised reviewer must assess any final lending decision.</p>
           </section>
           <section class="panel insight-panel"><div class="small-panel-head"><div><p class="eyebrow">EXPLAINABILITY</p><h2>Main contributing factors</h2></div><span class="tiny-badge">SHAP</span></div><p class="panel-intro">The five features with the strongest influence on this applicant's prediction.</p><div id="factors" class="factors" aria-live="polite"><div class="empty-state">Run an assessment to reveal the model's main contributing factors.</div></div><p class="insight-footnote">SHAP describes the model's behaviour; it does not establish real-world causation. Contributions are relative to the model's baseline.</p></section>
-          <section class="panel notice-panel"><div class="small-panel-head"><div><p class="eyebrow">APPLICANT COMMUNICATION</p><h2>Applicant notice</h2></div><span class="tiny-badge">PLAIN ENGLISH</span></div><p id="notice" class="notice-body" aria-live="polite">An applicant-friendly explanation will appear here once an assessment has been generated.</p></section>
+
+          <!-- Existing technical explanation: unchanged JS target ID -->
+          <section class="panel notice-panel">
+            <div class="small-panel-head">
+              <div><p class="eyebrow">TECHNICAL EXPLANATIONS</p><h2>Technical Notice</h2></div>
+              <span class="tiny-badge">DETAILED ASSESSMENT</span>
+            </div>
+            <p id="notice" class="notice-body" aria-live="polite">The technical explanation will appear here once an assessment has been generated.</p>
+          </section>
+
+          <!-- New separate applicant-friendly notice -->
+          <section class="panel notice-panel">
+            <div class="small-panel-head">
+              <div><p class="eyebrow">APPLICANT COMMUNICATION</p><h2>Applicant Notice</h2></div>
+              <span class="tiny-badge">PLAIN ENGLISH</span>
+            </div>
+            <p id="applicant-notice" class="notice-body" aria-live="polite">An applicant-friendly explanation will appear here once an assessment has been generated.</p>
+          </section>
         </div>
       </div>
     </div>
   </main>
 </div>
+
 </body>
 </html>

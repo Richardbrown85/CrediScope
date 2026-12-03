@@ -73,3 +73,60 @@ form.addEventListener('submit', async (event) => {
     buttonLabel.textContent = 'Generate risk assessment';
   }
 });
+
+// BEGIN CREDISCOPE APPLICANT NOTICE
+/*
+ * Applicant-friendly wording derived from the existing Python-generated
+ * technical notice. This avoids changing Flask or crediscope.js.
+ * The technical notice's reasons already come from notice_reasons(SHAP factors).
+ */
+document.addEventListener("DOMContentLoaded", function () {
+  const technical = document.getElementById("notice");
+  const applicant = document.getElementById("applicant-notice");
+  if (!technical || !applicant) return;
+
+  function updateApplicantNotice() {
+    const source = technical.textContent.trim();
+    const riskMatch = source.match(/assessed as\s+(higher|lower)\s+risk/i);
+
+    // The backend has not yet returned an assessment (or has shown an error).
+    if (!riskMatch) {
+      applicant.textContent =
+        "An applicant-friendly explanation will appear here once an assessment has been generated.";
+      return;
+    }
+
+    const higherRisk = riskMatch[1].toLowerCase() === "higher";
+    const opening = higherRisk
+      ? "Based on the information you provided, there may be a higher chance of you having difficulty repaying this loan."
+      : "Based on the information you provided, there appears to be a lower chance of you having difficulty repaying this loan.";
+
+    // Reuse only the applicant-specific reasons actually supplied by Python.
+    
+    const reasonMatch = source.match(
+        /(?:Your|The applicant['’]s)\s+(.+?)\s+(?:was|were)\s+the main factors? contributing to this (?:higher|lower)-risk assessment\./i
+    );
+
+    const singularReason =
+        /(?:Your|The applicant['’]s)\s+.+?\s+was\s+the main factor contributing/i.test(source);
+
+    const explanation = reasonMatch
+      ? "Your " + reasonMatch[1] + (singularReason
+          ? " was one of the main reasons for this."
+          : " were some of the main reasons for this.")
+      : "The information you provided was used to produce this assessment.";
+
+    const closing =
+      "This is not a final decision. A member of our team will review your application.";
+
+    applicant.textContent = opening + "\n\n" + explanation + "\n\n" + closing;
+  }
+
+  new MutationObserver(updateApplicantNotice).observe(technical, {
+    childList: true,
+    characterData: true,
+    subtree: true
+  });
+  updateApplicantNotice();
+});
+// END CREDISCOPE APPLICANT NOTICE

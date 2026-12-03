@@ -188,19 +188,23 @@ def notice_reasons(factors: list[dict], higher_risk: bool) -> list[str]:
     return [phrase for _, phrase in chosen]
 
 
+
+
 def applicant_notice(higher_risk: bool, probability: float, factors: list[dict]) -> str:
     risk_word = "higher" if higher_risk else "lower"
+
     opening = (
-        f"Your application has been assessed as {risk_word} risk, with a "
+        f"The application has been assessed as {risk_word} risk, with a "
         f"predicted probability of default of {probability:.1%} within 24 months."
     )
 
     reasons = notice_reasons(factors, higher_risk)
+
     if reasons:
         if len(reasons) == 1:
             explanation = (
-                f"Your {reasons[0]} was the main factor contributing to this "
-                f"{risk_word}-risk assessment."
+                f"The applicant's {reasons[0]} was the main factor contributing "
+                f"to this {risk_word}-risk assessment."
             )
         else:
             reason_text = (
@@ -208,17 +212,17 @@ def applicant_notice(higher_risk: bool, probability: float, factors: list[dict])
                 else ", ".join(reasons[:-1]) + " and " + reasons[-1]
             )
             explanation = (
-                f"Your {reason_text} were the main factors contributing to "
-                f"this {risk_word}-risk assessment."
+                f"The applicant's {reason_text} were the main factors "
+                f"contributing to this {risk_word}-risk assessment."
             )
     else:
-        # No supported matching SHAP factors: do not invent individual reasons.
-        explanation = "This assessment reflects the financial and credit information provided."
+        explanation = (
+            "This assessment reflects the financial and credit information provided."
+        )
 
-    return (
-        opening + "\n\n" + explanation + "\n\n" +
-        "This is not a final lending decision. Your application requires human review."
-    )
+    return opening + "\n\n" + explanation
+
+
 
 
 def validate_payload(data: object) -> dict:
