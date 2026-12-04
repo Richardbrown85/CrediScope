@@ -1,269 +1,202 @@
-CrediScope
-Clear decisions. Clear reasons.
+# CrediScope
 
-CrediScope is an explainable credit-risk assessment prototype developed for the COM300 Applied Artificial Intelligence module.
+**Clear decisions. Clear reasons.**
 
-The system predicts whether a loan applicant is at higher or lower risk of defaulting within 24 months. It combines a trained machine-learning model with applicant-level explanations and a plain-English notice designed to make the model output understandable to both technical users and applicants.
-Project Objectives
-CrediScope was developed to demonstrate how machine learning could support credit-risk assessment while maintaining transparency and human oversight.
+CrediScope is an explainable credit-risk assessment prototype developed for **COM300 Applied Artificial Intelligence** at University Centre Peterborough. It estimates whether a loan applicant may default within 24 months and presents the result alongside technical and plain-English explanations.
 
-The system is designed to:
-- predict default_within_24m from an applicant record
-- provide a predicted probability of default
-- explain individual predictions using SHAP
-- convert technical model explanations into readable language
-- generate an applicant-facing notice
-- support, rather than replace, human lending decisions
-- document model limitations, fairness concerns and responsible-AI considerations
-Dataset
-The project uses a synthetic UK credit application dataset containing:
-- 6,000 loan applications
-- 25 predictive features
-- 1 application identifier
-- 1 binary target: default_within_24m
-The target distribution is imbalanced:
-- approximately 74% non-default
-- approximately 26% default
-The dataset also contains a small amount of missing data in:
-- savings_balance_gbp
-- years_at_current_address
-The application identifier is excluded from model training.
+**Purpose:** Educational decision support, not automated loan approval or refusal. The project uses synthetic data and is **not suitable for real lending decisions** without substantial additional validation and governance.
 
-Protected attributes are retained for fairness analysis but excluded from the production model.
-Machine-Learning Approach
-Two main model families were evaluated:
-- Logistic Regression
-- Random Forest
-Logistic Regression was used as an interpretable baseline.
+## Project Objectives
 
-Random Forest was selected as the final production model because it provided stronger detection of default cases while maintaining good overall discrimination.
+- Predict `default_within_24m` from an applicant record.
+- Display a predicted probability of default and a higher-risk or lower-risk assessment.
+- Explain individual predictions using SHAP.
+- Present separate **Technical Notice** and **Applicant Notice** explanations.
+- Examine model errors, subgroup fairness, proxy features and responsible-AI limitations.
+- Support human review rather than replace lending decision-makers.
 
-The final Random Forest uses:
-- 200 trees
-- random_state=42
-- class_weight="balanced"
-The final model operates at the default classification threshold of 0.50.
-Final Model Performance
-Performance on the held-out test set:
+## Dataset
+
+The supplied `data/creditsense_applications.csv` contains **6,000 synthetic UK loan applications**, with 25 candidate features, an application identifier and the binary target `default_within_24m`.
+
+| Target | Applications | Proportion |
+|---|---:|---:|
+| `0` — Did not default | 4,467 | 74.45% |
+| `1` — Defaulted within 24 months | 1,533 | 25.55% |
+
+The dataset contains missing values in `savings_balance_gbp` and `years_at_current_address`. Genuine structural zeros, such as zero job tenure for unemployed applicants, are retained.
+
+The final predictive model uses **20 input features**. `application_id` is excluded because it is an identifier rather than a meaningful predictor. Age, sex, marital status, residency status and housing status are excluded from the final model's inputs and used separately for fairness analysis. `region` remains an input and is recognised as a potential proxy-risk feature.
+
+## Machine-Learning Approach
+
+**Logistic Regression** was evaluated as an interpretable baseline. **Random Forest** was selected for the application because it detected a greater proportion of default cases in the project's evaluation, although it also produced more false positives.
+
+The saved application model uses:
+
+- `RandomForestClassifier(n_estimators=200, class_weight="balanced", random_state=42)`
+- A default classification probability threshold of **0.50**
+- A stratified **80/20 training/test split**, using `random_state=42`
+
+The training data contains 4,800 records; the held-out test data contains 1,200. The separate recall criterion of 50% was adopted retrospectively during baseline exploration, rather than being defined before modelling.
+
+### Final saved model — held-out test performance
 
 | Metric | Result |
-
 |---|---:|
-
 | Accuracy | 0.787 |
-
-| Precision | 0.581 |
-
-| Recall | 0.593 |
-
-| F1 Score | 0.587 |
-
+| Precision (default class) | 0.581 |
+| Recall (default class) | 0.593 |
+| F1-score (default class) | 0.587 |
 | ROC-AUC | 0.820 |
 
-Confusion matrix:
+Confusion matrix (rows: actual non-default/default; columns: predicted non-default/default):
+
+```text
 [[762 131]
+ [125 182]]
+```
 
- [125 182]]
-The model correctly identifies more default cases than the Logistic Regression baseline, but this comes with an increased number of false positives.
+The model correctly identified 182 actual defaults but missed 125; 131 non-default applicants were incorrectly classified as higher risk. These errors matter for both lenders and applicants.
 
-This trade-off is discussed in the accompanying analysis and Responsible AI evaluation.
-Feature Engineering
-Two additional financial ratios are calculated during preprocessing:
-Debt-to-income ratio
-existing debt / annual income
-Expense-to-income ratio
-monthly expenses × 12 / annual income
-These ratios provide additional information about affordability and existing financial commitments.
+## Preprocessing and Feature Engineering
 
-Feature engineering is implemented in:
-src/preprocessing.py
-Production Preprocessing Pipeline
-The final saved model includes the complete preprocessing workflow.
-Numeric features
-Numeric values are processed using median imputation where required.
-Categorical features
-Categorical values use:
-- most-frequent imputation
-- one-hot encoding
-- handle_unknown="ignore"
-The Flask application reads the permitted categorical values directly from the fitted encoder so that the interface remains aligned with the trained model.
-Explainability
-CrediScope uses SHAP to produce applicant-level explanations.
+The saved scikit-learn pipeline carries out feature engineering and preprocessing as part of the model workflow, keeping fitted imputation and encoding within the training process.
 
-For each prediction, the system identifies the most influential transformed features and determines whether each factor pushed the predicted default risk:
-- higher
-- lower
-The application translates these into readable statements such as:
-Expense-to-income ratio pushed the predicted default risk higher for this applicant.
-SHAP explanations describe how the model reached a prediction. They should not be interpreted as proving that a feature caused the applicant's risk.
-Applicant-Facing Explanation
-The Flask application also produces a plain-English applicant notice.
+Two features are added in `src/preprocessing.py`:
 
-This separates two audiences:
-Technical explanation
-Provides SHAP-based information about the factors influencing the prediction.
-Applicant notice
-Explains the result in accessible language without exposing raw model internals or SHAP values.
+- **Debt-to-income ratio:** `existing_debt_gbp / annual_income_gbp`
+- **Expense-to-income ratio:** `(monthly_expenses_gbp * 12) / annual_income_gbp`
 
-The application also makes clear that the result is not a final lending decision.
-Responsible AI
-CrediScope is designed as a decision-support prototype rather than an autonomous lending system.
+Numerical features use median imputation. Categorical features use most-frequent imputation and `OneHotEncoder(handle_unknown="ignore")`. Feature scaling is not required for the Random Forest model. The categorical choices presented by the application are aligned with the fitted encoder.
 
-The project considers:
-- false positives
-- false negatives
-- subgroup performance
-- fairness across protected characteristics
-- small subgroup uncertainty
-- proxy-risk features such as region
-- explainability limitations
-- synthetic-data limitations
-- preprocessing leakage
-- model monitoring
-- human oversight
-Protected attributes are excluded from the production model but retained separately for fairness evaluation.
+## Random Forest Experiments
 
-The interface includes a human-review notice stating that model output should not be used as the sole basis for a lending decision.
-Development Review and Protected Attributes
-During a review of the preprocessing and feature-selection workflow, age_years was identified as remaining in the candidate modelling feature set despite the project decision to exclude protected attributes from direct predictive use.
+The separate notebook, `notebooks/CrediScope_Random_Forest_Experiments.ipynb`, investigates the model configuration using **three-fold stratified cross-validation on the training data**. The experiments examine:
 
-The feature-selection logic was corrected so that age_years, sex, marital_status, residency_status, and housing_status are excluded from the predictive feature set and retained separately for fairness analysis.
+1. Number of trees: 100, 200 and 300.
+2. Maximum tree depth: 10, 20 and unrestricted.
+3. Minimum samples per leaf: 1, 5 and 10.
+4. Combined depth and leaf-size configurations.
+5. Classification thresholds: 0.40, 0.45, 0.50, 0.55 and 0.60.
 
-This review demonstrates the importance of verifying the final model feature list rather than relying only on earlier preprocessing decisions. region remains available as a predictive feature at this stage, but its potential role as a proxy for protected characteristics is considered during fairness analysis.
-Project Structure
+### Selected experimental findings
+
+- Increasing tree count had relatively little effect on performance.
+- Restricting tree depth or increasing minimum leaf size generally improved recall but reduced precision.
+- On training-data out-of-fold predictions, the **0.45 threshold** achieved the highest tested F1-score (0.622), compared with 0.610 at the original 0.50 threshold.
+- A combined configuration of **200 trees, maximum depth 20 and minimum leaf size 5** was selected using training cross-validation for a final held-out comparison at threshold 0.50.
+
+| Held-out test metric | Original model | Experimental model |
+|---|---:|---:|
+| Accuracy | 0.787 | 0.762 |
+| Precision | 0.581 | 0.528 |
+| Recall | 0.593 | 0.674 |
+| F1-score | 0.587 | 0.592 |
+| ROC-AUC | 0.820 | 0.823 |
+| False positives | 131 | 185 |
+| False negatives | 125 | 100 |
+
+The experimental model detected 25 additional genuine defaults but incorrectly flagged 54 additional non-default applicants. Its improvements in F1-score and ROC-AUC were small. **The original saved production model was retained**, and no further tuning was performed using these held-out results. The threshold experiment used out-of-fold training predictions, so its scores should not be directly compared with held-out test-set scores as if they used the same evaluation method.
+
+## Explainability and Notices
+
+CrediScope uses **SHAP** to explain individual Random Forest predictions. The interface displays five influential transformed features and whether they pushed predicted default risk higher or lower relative to the model baseline.
+
+The application also provides two audience-specific summaries:
+
+- **Technical Notice:** A concise assessment of predicted risk and contributing factors for a reviewer.
+- **Applicant Notice:** Plain-English wording explaining the assessment without exposing raw SHAP values or model internals.
+
+The interface makes clear that an assessment is **not a final lending decision** and requires human review. SHAP describes model contributions; it does **not** establish what caused a real applicant to default. These prototype notices are not substitutes for validated, legally compliant adverse-action letters.
+
+## Responsible AI and Limitations
+
+The project considers false positives and false negatives, subgroup performance, protected characteristics, proxy variables such as region, explanation limitations and the possibility of data leakage. Excluding protected attributes from direct inputs does not by itself guarantee fairness.
+
+The dataset is synthetic, so observed model performance and fairness cannot be assumed to generalise to real borrowers. Some subgroup estimates involve small sample sizes. A production system would need representative data, independent fairness validation, privacy and security controls, monitoring for data and performance drift, human oversight, and legal and regulatory review. A separate model card documents the prototype's intended use, results and limitations.
+
+## Project Structure
+
+```text
 CrediScope/
-│
-
 ├── app/
-
-│   ├── flask_app.py           # Flask application
-│   ├── static/                # CSS and JavaScript
-│   └── templates/             # HTML templates
-
-│
-
+│   ├── flask_app.py
+│   ├── static/
+│   └── templates/
 ├── data/
-
-│
-
+│   ├── creditsense_applications.csv
+│   └── creditsense_data_dictionary.csv
 ├── models/
-
-│   └── crediscope_random_forest.joblib
-
-│
-
+│   └── crediscope_random_forest.joblib
 ├── notebooks/
-
-│   └── CrediScope_Analysis.ipynb
-
-│
-
+│   ├── CrediScope_Analysis.ipynb
+│   └── CrediScope_Random_Forest_Experiments.ipynb
 ├── src/
-
-│   └── preprocessing.py
-
-│
-
+│   └── preprocessing.py
 ├── .gitignore
-
 ├── README.md
-
 └── requirements.txt
-Installation
+```
+
+## Installation — Windows
+
+The project was successfully cloned, installed and tested on a second Windows computer using **Python 3.12.10** and a project virtual environment. Use a compatible Python installation and the dependencies declared in `requirements.txt`.
+
 Clone the repository:
+
+```powershell
 git clone https://github.com/Richardbrown85/CrediScope.git
-
 cd CrediScope
-Create a virtual environment:
+```
+
+Create and activate a virtual environment in PowerShell:
+
+```powershell
 python -m venv .venv
-Activate the virtual environment.
-Windows PowerShell
 .venv\Scripts\Activate.ps1
-Install the project dependencies:
-pip install -r requirements.txt
-Run the Analysis Notebook
-Start Jupyter or open the notebook directly in VS Code:
-notebooks/CrediScope_Analysis.ipynb
-The notebook has been tested using:
-Restart Kernel → Run All
-and executes successfully from top to bottom without relying on hidden notebook state.
-Run the CrediScope Application
-From the repository root, with your virtual environment activated:
+```
+
+Install dependencies:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+## Run the Flask Application
+
+From the **repository root**, with the virtual environment activated:
+
+```powershell
 python app/flask_app.py
-Open http://127.0.0.1:5000 in your browser.
+```
 
-The Flask interface uses HTML, CSS and JavaScript for the applicant form and assessment results. It loads the saved Random Forest pipeline and produces the risk prediction, SHAP explanations and applicant-facing notice.
+Open <http://127.0.0.1:5000> in a browser while Flask is running.
 
-The interface allows the user to:
-1. enter loan details
-2. enter applicant details
-3. enter employment and residence information
-4. enter financial information
-5. enter credit-history information
-6. review the application
-7. run the risk assessment
-The output includes:
-- risk assessment
-- predicted default probability
-- main SHAP-based prediction factors
-- applicant-facing notice
-- Responsible AI / human-review warning
-Reproducibility
-The project includes:
-- a saved production model
-- reproducible preprocessing
-- feature engineering in src/
-- a pinned Python dependency list in requirements.txt
-- a notebook that runs successfully from a fresh kernel
-- version control through Git and GitHub
-The production model can be loaded directly using:
-import joblib
+Use the form to enter a fictional applicant record, run the assessment and review the predicted probability, the SHAP factors, the Technical Notice and the Applicant Notice. Stop the application with **Ctrl+C** in the terminal.
 
-model = joblib.load(
+## Run the Notebooks
 
-    "models/crediscope_random_forest.joblib"
+Open either notebook in VS Code with the Python and Jupyter extensions, selecting the project's `.venv` interpreter as the kernel:
 
-)
-Key Limitations
-CrediScope is a prototype and should not be treated as a production lending system.
+- `notebooks/CrediScope_Analysis.ipynb` — original analysis, model evaluation and responsible-AI work.
+- `notebooks/CrediScope_Random_Forest_Experiments.ipynb` — reproducible hyperparameter and threshold experiments.
 
-Important limitations include:
-- the dataset is synthetic
-- real-world credit behaviour may differ from the training data
-- subgroup sizes vary
-- fairness metrics can be unstable for small groups
-- SHAP explains model behaviour rather than causation
-- false positives may incorrectly identify a lower-risk applicant as higher risk
-- false negatives may fail to identify an applicant who later defaults
-- model performance may deteriorate over time if the applicant population changes
-A real deployment would require further validation, governance, monitoring and regulatory review.
-Development Environment
-The project was developed using:
-- Python 3.14
-- VS Code
-- Jupyter
-- pandas
-- NumPy
-- scikit-learn
-- matplotlib
-- SHAP
-- Flask
-- HTML, CSS and JavaScript
-- joblib
-- Git
-- GitHub
-Exact installed package versions are recorded in:
-requirements.txt
-Status
-Current project status:
-- model development complete
-- model evaluation complete
-- fairness analysis complete
-- Responsible AI analysis complete
-- SHAP explainability complete
-- production model saved and validated
-- reproducible notebook complete
-- Flask HTML/CSS/JavaScript application implemented and tested locally
-- applicant-facing explanation implemented
-- human-review warning implemented
-The remaining work relates primarily to final documentation, technical reporting, presentation preparation and submission packaging.
+Use **Restart Kernel → Run All** to reproduce the calculations. The original analysis notebook was executed successfully on the second computer following installation. The experiments notebook reuses the saved model configuration and training-only cross-validation; it does **not** replace the production model.
+
+## Reproducibility
+
+The repository contains the dataset, model artifact, feature-engineering code, notebooks, Flask application and dependencies required for the prototype. The Flask application and original analysis notebook were tested after a fresh clone onto a second Windows machine.
+
+If dependencies change, verify the updated setup on a fresh environment before submission. The saved `.joblib` file should be loaded only from a trusted source.
+
+## Project Status
+
+- Model development, evaluation and SHAP explainability completed.
+- Fairness and responsible-AI analysis documented.
+- Five Random Forest experiments and final held-out comparison completed.
+- Original production model retained and tested.
+- Flask interface with Technical and Applicant Notices tested locally.
+- Technical report updated; screen recording and final submission checks remain to be completed.
+
+**CrediScope is an educational prototype, not a production credit-decision system.**
