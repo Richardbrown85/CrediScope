@@ -2,45 +2,47 @@
 
 **Clear decisions. Clear reasons.**
 
-CrediScope is an explainable credit-risk assessment prototype developed for **COM300 Applied Artificial Intelligence** at University Centre Peterborough. It estimates whether a loan applicant may default within 24 months and presents the result alongside technical and plain-English explanations.
+CrediScope is a machine-learning project I developed for **COM300 Applied Artificial Intelligence** at University Centre Peterborough. It predicts whether someone applying for a loan is likely to default within 24 months. It also explains what influenced the prediction, so a person can review the result.
 
-**Purpose:** Educational decision support, not automated loan approval or refusal. The project uses synthetic data and is **not suitable for real lending decisions** without substantial additional validation and governance.
+**Important:** CrediScope is a university prototype. It uses made-up (synthetic) data and is **not ready to approve or refuse real loans**. It would need more testing and checks before it could be used for real lending.
 
-## Project Objectives
+## What the Project Does
 
-- Predict `default_within_24m` from an applicant record.
-- Display a predicted probability of default and a higher-risk or lower-risk assessment.
-- Explain individual predictions using SHAP.
-- Present separate **Technical Notice** and **Applicant Notice** explanations.
-- Examine model errors, subgroup fairness, proxy features and responsible-AI limitations.
-- Support human review rather than replace lending decision-makers.
+- Predicts `default_within_24m` from the details entered for a loan applicant.
+- Shows the estimated chance of default and whether the applicant is marked higher or lower risk.
+- Uses SHAP to explain what affected an individual prediction.
+- Gives a **Technical Notice** for a reviewer and an **Applicant Notice** in simpler English.
+- Looks at incorrect predictions, fairness, possible bias and the limits of the model.
+- Helps people make decisions. It does not make the final lending decision.
 
 ## Dataset
 
-The supplied `data/creditsense_applications.csv` contains **6,000 synthetic UK loan applications**, with 25 candidate features, an application identifier and the binary target `default_within_24m`.
+I used `data/creditsense_applications.csv`. It contains **6,000 synthetic UK loan applications**, 25 possible input features, an application ID and the result I wanted the model to predict: `default_within_24m`.
 
 | Target | Applications | Proportion |
 |---|---:|---:|
 | `0` — Did not default | 4,467 | 74.45% |
 | `1` — Defaulted within 24 months | 1,533 | 25.55% |
 
-The dataset contains missing values in `savings_balance_gbp` and `years_at_current_address`. Genuine structural zeros, such as zero job tenure for unemployed applicants, are retained.
+Some values are missing from `savings_balance_gbp` and `years_at_current_address`. I also kept real zero values, such as no time in a job for somebody who is unemployed. These are not missing values.
 
-The final predictive model uses **20 input features**. `application_id` is excluded because it is an identifier rather than a meaningful predictor. Age, sex, marital status, residency status and housing status are excluded from the final model's inputs and used separately for fairness analysis. `region` remains an input and is recognised as a potential proxy-risk feature.
+The final model uses **20 input features**. I left out `application_id` because an ID does not tell us about loan risk. I also left out age, sex, marital status, residency status and housing status from the prediction inputs. I kept them separately so I could check fairness. The model still uses `region`, which could indirectly relate to protected characteristics and cause bias.
 
-## Machine-Learning Approach
+## Choosing the Machine-Learning Model
 
-**Logistic Regression** was evaluated as an interpretable baseline. **Random Forest** was selected for the application because it detected a greater proportion of default cases in the project's evaluation, although it also produced more false positives.
+I first tested **Logistic Regression** because it is a simpler model and gave me something to compare against. I then tested **Random Forest**. I chose Random Forest because it found more of the applicants who actually defaulted, although it also incorrectly marked more people as higher risk.
 
-The saved application model uses:
+The saved model uses:
 
 - `RandomForestClassifier(n_estimators=200, class_weight="balanced", random_state=42)`
-- A default classification probability threshold of **0.50**
-- A stratified **80/20 training/test split**, using `random_state=42`
+- A classification threshold of **0.50**
+- An **80/20 train/test split**, with similar proportions of defaults in each set and `random_state=42`
 
-The training data contains 4,800 records; the held-out test data contains 1,200. The separate recall criterion of 50% was adopted retrospectively during baseline exploration, rather than being defined before modelling.
+I trained the model using 4,800 applications and kept 1,200 separate for testing. I used 50% recall as a minimum target after looking at the first baseline results. **This target was decided during the work, not before I started modelling.**
 
-### Final saved model — held-out test performance
+### Results for the Saved Model
+
+These are the results from the separate test data:
 
 | Metric | Result |
 |---|---:|
@@ -57,35 +59,35 @@ Confusion matrix (rows: actual non-default/default; columns: predicted non-defau
  [125 182]]
 ```
 
-The model correctly identified 182 actual defaults but missed 125; 131 non-default applicants were incorrectly classified as higher risk. These errors matter for both lenders and applicants.
+The model correctly found 182 people who defaulted, but missed 125. It also wrongly marked 131 people who did not default as higher risk. This shows why it is important to check mistakes as well as overall accuracy.
 
-## Preprocessing and Feature Engineering
+## Preparing the Data
 
-The saved scikit-learn pipeline carries out feature engineering and preprocessing as part of the model workflow, keeping fitted imputation and encoding within the training process.
+I used a scikit-learn pipeline to prepare the data before making predictions. This includes creating two extra features and dealing with missing values. The pipeline learns how to fill missing values and encode categories from the training data, which helps avoid data leakage.
 
-Two features are added in `src/preprocessing.py`:
+The two extra features are created in `src/preprocessing.py`:
 
 - **Debt-to-income ratio:** `existing_debt_gbp / annual_income_gbp`
 - **Expense-to-income ratio:** `(monthly_expenses_gbp * 12) / annual_income_gbp`
 
-Numerical features use median imputation. Categorical features use most-frequent imputation and `OneHotEncoder(handle_unknown="ignore")`. Feature scaling is not required for the Random Forest model. The categorical choices presented by the application are aligned with the fitted encoder.
+For missing numbers, I used median imputation. For missing categories, I used the most common value. I used `OneHotEncoder(handle_unknown="ignore")` to turn categories into values the model can work with. Random Forest does not need feature scaling. The application gets its category choices from the fitted encoder so they match the model.
 
 ## Random Forest Experiments
 
-The separate notebook, `notebooks/CrediScope_Random_Forest_Experiments.ipynb`, investigates the model configuration using **three-fold stratified cross-validation on the training data**. The experiments examine:
+I carried out five experiments in `notebooks/CrediScope_Random_Forest_Experiments.ipynb`. I used **three-fold stratified cross-validation on the training data**, rather than using the test data to choose the model settings.
 
-1. Number of trees: 100, 200 and 300.
-2. Maximum tree depth: 10, 20 and unrestricted.
-3. Minimum samples per leaf: 1, 5 and 10.
-4. Combined depth and leaf-size configurations.
-5. Classification thresholds: 0.40, 0.45, 0.50, 0.55 and 0.60.
+1. **Number of trees:** 100, 200 and 300.
+2. **Maximum depth:** 10, 20 and no limit.
+3. **Minimum samples in a leaf:** 1, 5 and 10.
+4. **Combined settings:** different depth and leaf-size settings together.
+5. **Prediction threshold:** 0.40, 0.45, 0.50, 0.55 and 0.60.
 
-### Selected experimental findings
+### What I Found
 
-- Increasing tree count had relatively little effect on performance.
-- Restricting tree depth or increasing minimum leaf size generally improved recall but reduced precision.
-- On training-data out-of-fold predictions, the **0.45 threshold** achieved the highest tested F1-score (0.622), compared with 0.610 at the original 0.50 threshold.
-- A combined configuration of **200 trees, maximum depth 20 and minimum leaf size 5** was selected using training cross-validation for a final held-out comparison at threshold 0.50.
+- Changing the number of trees did not make much difference.
+- Limiting tree depth or using more samples in a leaf generally found more real defaults, but also reduced precision.
+- In the training-data out-of-fold results, a threshold of **0.45** gave the best tested F1-score of **0.622**, compared with **0.610** at 0.50.
+- I chose a test configuration with **200 trees, maximum depth 20 and minimum leaf size 5** using training cross-validation. I then compared it with the original model using the held-out test data at threshold 0.50.
 
 | Held-out test metric | Original model | Experimental model |
 |---|---:|---:|
@@ -97,26 +99,68 @@ The separate notebook, `notebooks/CrediScope_Random_Forest_Experiments.ipynb`, i
 | False positives | 131 | 185 |
 | False negatives | 125 | 100 |
 
-The experimental model detected 25 additional genuine defaults but incorrectly flagged 54 additional non-default applicants. Its improvements in F1-score and ROC-AUC were small. **The original saved production model was retained**, and no further tuning was performed using these held-out results. The threshold experiment used out-of-fold training predictions, so its scores should not be directly compared with held-out test-set scores as if they used the same evaluation method.
+The experimental model found 25 more people who really defaulted. However, it also incorrectly flagged 54 more people who did not default. The difference in F1-score and ROC-AUC was small, so **I kept the original saved model** and did not make further changes based on the test results.
 
-## Explainability and Notices
+The threshold experiment used out-of-fold predictions from the training data. Its results cannot be directly compared with the held-out test results because they were calculated in different ways.
 
-CrediScope uses **SHAP** to explain individual Random Forest predictions. The interface displays five influential transformed features and whether they pushed predicted default risk higher or lower relative to the model baseline.
+## Explaining the Predictions
 
-The application also provides two audience-specific summaries:
+CrediScope uses **SHAP** to show which details influenced a particular prediction. It shows five important factors and whether each one pushed the predicted risk up or down compared with the model's starting point.
 
-- **Technical Notice:** A concise assessment of predicted risk and contributing factors for a reviewer.
-- **Applicant Notice:** Plain-English wording explaining the assessment without exposing raw SHAP values or model internals.
+There are two types of explanation:
 
-The interface makes clear that an assessment is **not a final lending decision** and requires human review. SHAP describes model contributions; it does **not** establish what caused a real applicant to default. These prototype notices are not substitutes for validated, legally compliant adverse-action letters.
+- **Technical Notice:** Gives a reviewer the risk result and the main factors behind it.
+- **Applicant Notice:** Explains the assessment in plain English without showing raw SHAP numbers or technical feature names.
 
-## Responsible AI and Limitations
+Neither notice is a final decision about a loan. A person would still need to review the assessment. SHAP helps explain how the model worked, but it does **not** prove what caused someone to default. These notices are examples for the prototype, not legally approved loan refusal letters.
 
-The project considers false positives and false negatives, subgroup performance, protected characteristics, proxy variables such as region, explanation limitations and the possibility of data leakage. Excluding protected attributes from direct inputs does not by itself guarantee fairness.
+## Fairness and Limitations
 
-The dataset is synthetic, so observed model performance and fairness cannot be assumed to generalise to real borrowers. Some subgroup estimates involve small sample sizes. A production system would need representative data, independent fairness validation, privacy and security controls, monitoring for data and performance drift, human oversight, and legal and regulatory review. A separate model card documents the prototype's intended use, results and limitations.
+A prediction can be wrong. A **false positive** means someone who did not default was marked higher risk. A **false negative** means the model missed someone who did default. Both can have consequences.
 
-## Project Structure
+I also looked at differences in results between applicant groups. I did not use protected characteristics directly to make predictions, but that does not guarantee fairness. Other details, such as `region`, may still indirectly relate to them. Some groups were small, which makes the fairness results less reliable.
+
+Because the dataset is synthetic, the results do not tell us for certain how the model would perform on real borrowers. A real system would need testing on suitable real data, independent fairness checks, data protection and security, monitoring for changes over time, legal and regulatory checks, and human oversight. The model card below explains what this prototype can and cannot be used for.
+
+## Model Card
+
+This is a short record of what my model does, how well it performed and where it should not be used. I have included it in the README so these details are easy to find.
+
+### Model Details
+
+| Item | Details |
+|---|---|
+| Model | Random Forest with 200 trees and balanced class weights |
+| What it predicts | Whether an applicant may default within 24 months (`default_within_24m`) |
+| Data used | 6,000 synthetic UK loan applications |
+| Training and testing | 4,800 training records and 1,200 held-out test records |
+| Default threshold | 0.50 |
+| Saved model | `models/crediscope_random_forest.joblib` |
+| Application | Local Flask application with SHAP explanations and two notices |
+
+### What the Model Is For
+
+I built CrediScope for my university project to help show how machine learning could support a person reviewing credit risk. It **does not approve or refuse loans**. It is not ready for real applicants or live lending decisions.
+
+### How Well It Worked
+
+On the held-out test data, the model achieved **78.7% accuracy**, **58.1% precision**, **59.3% recall**, **0.587 F1-score** and **0.820 ROC-AUC**. It found **182** actual defaults but missed **125**. It also incorrectly marked **131** non-defaulting applicants as higher risk. These are results from synthetic test data, not evidence of how it would perform on real customers.
+
+I used a minimum recall target of 50% when reviewing the model, but I chose that target **after** looking at the baseline results. It was not a target set before development.
+
+### Explanations and Human Review
+
+The application uses SHAP to show five factors that pushed an individual prediction higher or lower. The Technical Notice gives the reviewer more detail, while the Applicant Notice explains the result in clearer language. SHAP shows how the model reached a result; it does not prove what caused somebody to default. A person still needs to review the assessment, and the notices are not approved loan-refusal letters.
+
+### Fairness and Limitations
+
+I excluded age, sex, marital status, residency status and housing status from the model's prediction inputs, but used them for fairness checks. This does not remove every risk of bias. For example, `region` could still act as a proxy. Some groups in the data were small, so their results are less reliable. The model can also be confidently wrong, and the training data is synthetic.
+
+### What Would Be Needed Before Real Use
+
+Before using anything like CrediScope for real lending, it would need testing on representative real data, independent fairness checks, privacy and security reviews, legal and regulatory checks, a process for people to challenge decisions, and ongoing monitoring. Human reviewers would need to remain responsible for the final decision.
+
+## Project Files
 
 ```text
 CrediScope/
@@ -139,64 +183,57 @@ CrediScope/
 └── requirements.txt
 ```
 
-## Installation — Windows
+## How to Install It on Windows
 
-The project was successfully cloned, installed and tested on a second Windows computer using **Python 3.12.10** and a project virtual environment. Use a compatible Python installation and the dependencies declared in `requirements.txt`.
+I tested the project on a second Windows computer using a fresh download of the GitHub repository, **Python 3.12.10** and a virtual environment. You will need a compatible Python version and the packages listed in `requirements.txt`.
 
-Clone the repository:
+First, open PowerShell and clone the repository:
 
 ```powershell
 git clone https://github.com/Richardbrown85/CrediScope.git
 cd CrediScope
 ```
 
-Create and activate a virtual environment in PowerShell:
+Create and activate a virtual environment:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
-Install dependencies:
+Install the packages:
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-## Run the Flask Application
+## How to Run CrediScope
 
-From the **repository root**, with the virtual environment activated:
+From the **main project folder**, with the virtual environment active, run:
 
 ```powershell
 python app/flask_app.py
 ```
 
-Open <http://127.0.0.1:5000> in a browser while Flask is running.
+While Flask is running, open <http://127.0.0.1:5000> in a browser.
 
-Use the form to enter a fictional applicant record, run the assessment and review the predicted probability, the SHAP factors, the Technical Notice and the Applicant Notice. Stop the application with **Ctrl+C** in the terminal.
+Enter a fictional applicant's details and run an assessment. The application shows the predicted risk, default probability, SHAP factors, Technical Notice and Applicant Notice.
 
-## Run the Notebooks
+To stop the application, press **Ctrl+C** in the terminal.
 
-Open either notebook in VS Code with the Python and Jupyter extensions, selecting the project's `.venv` interpreter as the kernel:
+## How to Run the Notebooks
 
-- `notebooks/CrediScope_Analysis.ipynb` — original analysis, model evaluation and responsible-AI work.
-- `notebooks/CrediScope_Random_Forest_Experiments.ipynb` — reproducible hyperparameter and threshold experiments.
+Open the notebooks in VS Code with the Python and Jupyter extensions. Choose the project's `.venv` interpreter as the notebook kernel.
 
-Use **Restart Kernel → Run All** to reproduce the calculations. The original analysis notebook was executed successfully on the second computer following installation. The experiments notebook reuses the saved model configuration and training-only cross-validation; it does **not** replace the production model.
+- `notebooks/CrediScope_Analysis.ipynb` — the original data analysis, model evaluation and responsible-AI work.
+- `notebooks/CrediScope_Random_Forest_Experiments.ipynb` — the five experiments with model settings and classification thresholds.
 
-## Reproducibility
+Choose **Restart Kernel → Run All** to run the notebook from the beginning. I tested the original analysis notebook on the second Windows computer. The experiments notebook uses training-only cross-validation and the saved model settings. It does **not** replace the model used by the application.
 
-The repository contains the dataset, model artifact, feature-engineering code, notebooks, Flask application and dependencies required for the prototype. The Flask application and original analysis notebook were tested after a fresh clone onto a second Windows machine.
+## Reproducing the Project
 
-If dependencies change, verify the updated setup on a fresh environment before submission. The saved `.joblib` file should be loaded only from a trusted source.
+The GitHub repository includes the data, saved model, preprocessing code, notebooks, Flask application, required packages and setup instructions. I tested the Flask application and the original analysis notebook after cloning the project onto another Windows computer.
 
-## Project Status
+If `requirements.txt` changes, the installation should be checked again in a fresh environment before submission. Only load the saved `.joblib` model from a source you trust.
 
-- Model development, evaluation and SHAP explainability completed.
-- Fairness and responsible-AI analysis documented.
-- Five Random Forest experiments and final held-out comparison completed.
-- Original production model retained and tested.
-- Flask interface with Technical and Applicant Notices tested locally.
-- Technical report updated; screen recording and final submission checks remain to be completed.
-
-**CrediScope is an educational prototype, not a production credit-decision system.**
+**CrediScope is a university project to support human decisions. It must not be used to make real lending decisions on its own.**
