@@ -125,8 +125,13 @@ document.addEventListener("DOMContentLoaded", function () {
           : " were some of the main reasons for this.")
       : "The information you provided was used to produce this assessment.";
 
+    
     const closing =
-      "This is not a final decision. A member of our team will review your application.";
+      "This is not a final lending decision. " +
+      "A member of our team will review your application. " +
+      "If any information is incorrect, you can ask us to correct it. " +
+      "You can request a human review or challenge this assessment.";
+
 
     applicant.textContent = opening + "\n\n" + explanation + "\n\n" + closing;
   }
