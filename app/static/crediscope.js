@@ -5,6 +5,7 @@ const score = document.getElementById('score');
 const scoreBar = document.getElementById('score-bar');
 const status = document.getElementById('risk-status');
 const factorsContainer = document.getElementById('factors');
+const shapBaseline = document.getElementById('shap-baseline');
 const notice = document.getElementById('notice');
 
 form.addEventListener('submit', async (event) => {
@@ -37,6 +38,10 @@ form.addEventListener('submit', async (event) => {
     scoreBar.className = 'bar-fill' + (result.higher_risk ? ' higher' : '');
     status.textContent = result.risk;
     status.className = 'risk-status ' + (result.higher_risk ? 'positive' : 'negative');
+    const baselinePct = Number(result.shap_baseline) * 100;
+    shapBaseline.textContent = Number.isFinite(baselinePct)
+      ? `SHAP baseline: ${baselinePct.toFixed(1)}% default probability. Contributions show changes in percentage points; only the five strongest are listed.`
+      : 'SHAP baseline could not be displayed.';
     factorsContainer.replaceChildren();
     result.factors.forEach((factor) => {
       const row = document.createElement('div');
@@ -53,7 +58,10 @@ form.addEventListener('submit', async (event) => {
       .replace(/No Account/gi, 'No current account');
       const direction = document.createElement('span');
       direction.className = 'factor-direction ' + factor.direction;
-      direction.textContent = factor.direction === 'higher' ? '↑ Higher risk' : '↓ Lower risk';
+      const percentagePoints = Number(factor.contribution) * 100;
+      const directionLabel = factor.direction === 'higher' ? '↑ Higher risk' : '↓ Lower risk';
+      const sign = percentagePoints >= 0 ? '+' : '−';
+      direction.textContent = `${directionLabel} (${sign}${Math.abs(percentagePoints).toFixed(2)} pp)`;
       row.append(name, direction);
       factorsContainer.appendChild(row);
     });
@@ -68,6 +76,7 @@ form.addEventListener('submit', async (event) => {
     notice.textContent = 'No applicant notice was generated.';
     score.textContent = '—';
     scoreBar.style.width = '0%';
+    shapBaseline.textContent = 'No SHAP baseline available for this assessment.';
   } finally {
     button.disabled = false;
     buttonLabel.textContent = 'Generate risk assessment';

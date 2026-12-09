@@ -290,6 +290,8 @@ def predict():
             "higher_risk": higher_risk,
             "probability": probability,
             "factors": all_factors[:5],
+            # Class 1 baseline, in the same probability scale as RF SHAP contributions.
+            "shap_baseline": float(np.asarray(explainer.expected_value, dtype=float).reshape(-1)[-1]),
             "notice": applicant_notice(higher_risk, probability, all_factors),
             "threshold": 0.5,
         })
